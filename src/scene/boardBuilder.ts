@@ -8,6 +8,8 @@ export interface BoardVisuals {
   highlightMeshes: THREE.Mesh[][];
   lastMoveMeshes: THREE.Mesh[][];
   checkHalo: THREE.Mesh;
+  hintFromHalo: THREE.Mesh;
+  hintToHalo: THREE.Mesh;
 }
 
 function createMarbleTexture(baseHex: string, veinHex: string): THREE.CanvasTexture {
@@ -156,5 +158,34 @@ export function buildChessBoard(): BoardVisuals {
   checkHalo.visible = false;
   group.add(checkHalo);
 
-  return { group, squareMeshes, highlightMeshes, lastMoveMeshes, checkHalo };
+  // Pulsing Emerald-Gold AI Hint Halos (From & To squares)
+  const makeHintHalo = (colorHex: number): THREE.Mesh => {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.52, 32),
+      new THREE.MeshBasicMaterial({
+        color: colorHex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.03;
+    m.visible = false;
+    group.add(m);
+    return m;
+  };
+  const hintFromHalo = makeHintHalo(0x4ade80);
+  const hintToHalo = makeHintHalo(0xfacc15);
+
+  return {
+    group,
+    squareMeshes,
+    highlightMeshes,
+    lastMoveMeshes,
+    checkHalo,
+    hintFromHalo,
+    hintToHalo,
+  };
 }

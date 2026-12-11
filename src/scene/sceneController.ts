@@ -402,6 +402,7 @@ export class ChessSceneController {
     this.clearHighlights();
     this.clearLastMove();
     this.setCheckSquare(null);
+    this.setHintMove(null, null);
 
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -480,6 +481,20 @@ export class ChessSceneController {
     const pos = boardToWorld(coord.r, coord.c);
     this.boardVisuals.checkHalo.position.set(pos.x, 0.025, pos.z);
     this.boardVisuals.checkHalo.visible = true;
+  }
+
+  public setHintMove(from: SquareCoord | null, to: SquareCoord | null): void {
+    if (!from || !to) {
+      this.boardVisuals.hintFromHalo.visible = false;
+      this.boardVisuals.hintToHalo.visible = false;
+      return;
+    }
+    const fp = boardToWorld(from.r, from.c);
+    const tp = boardToWorld(to.r, to.c);
+    this.boardVisuals.hintFromHalo.position.set(fp.x, 0.03, fp.z);
+    this.boardVisuals.hintToHalo.position.set(tp.x, 0.03, tp.z);
+    this.boardVisuals.hintFromHalo.visible = true;
+    this.boardVisuals.hintToHalo.visible = true;
   }
 
   public setMenuMode(inMenu: boolean): void {
@@ -1312,6 +1327,12 @@ export class ChessSceneController {
     if (this.boardVisuals.checkHalo.visible) {
       const s = 1 + Math.sin(t * 7.2) * 0.11;
       this.boardVisuals.checkHalo.scale.setScalar(s);
+    }
+
+    if (this.boardVisuals.hintFromHalo.visible) {
+      const s = 1 + Math.sin(t * 6.5) * 0.12;
+      this.boardVisuals.hintFromHalo.scale.setScalar(s);
+      this.boardVisuals.hintToHalo.scale.setScalar(1 + Math.cos(t * 6.5) * 0.12);
     }
   }
 

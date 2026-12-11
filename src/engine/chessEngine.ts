@@ -368,13 +368,36 @@ export class ChessEngine {
     return score;
   }
 
-  public getBestAIMove(depth = 2): ChessMove | null {
-    const moves = this.getLegalMoves('b');
+  public countSurvivingBonus(color: PieceColor): number {
+    const bonusMap: Record<PieceType, number> = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 0 };
+    let total = 0;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (p && p.color === color) total += bonusMap[p.type];
+      }
+    }
+    return total;
+  }
+
+  public getBestAIMove(
+    depth = 2,
+    aiColor: PieceColor = 'b',
+    blunderChance = 0
+  ): ChessMove | null {
+    const moves = this.getLegalMoves(aiColor);
     if (moves.length === 0) return null;
+
+    // Gentle blunder chance for early Bronze/Silver levels so beginners feel rewarded
+    if (blunderChance > 0 && Math.random() < blunderChance) {
+      return moves[Math.floor(Math.random() * moves.length)];
+    }
+
     moves.sort((a, b) => (b.isCapture ? 1 : 0) - (a.isCapture ? 1 : 0));
 
+    const isWhite = aiColor === 'w';
     let bestMove = moves[0];
-    let bestVal = Infinity;
+    let bestVal = isWhite ? -Infinity : Infinity;
 
     for (const m of moves) {
       const savedBoard = this.board;
@@ -383,15 +406,16 @@ export class ChessEngine {
 
       this.board = this.applyMoveToBoard(this.board, m, 'q');
       this.enPassant = m.isDoublePawn ? { r: (m.from.r + m.to.r) / 2, c: m.from.c } : null;
-      this.turn = 'w';
+      this.turn = isWhite ? 'b' : 'w';
 
-      const val = this.minimax(depth - 1, -Infinity, Infinity, true) + (Math.random() - 0.5) * 4;
+      const val =
+        this.minimax(depth - 1, -Infinity, Infinity, !isWhite) + (Math.random() - 0.5) * 4;
 
       this.board = savedBoard;
       this.enPassant = savedEp;
       this.turn = savedTurn;
 
-      if (val < bestVal) {
+      if ((isWhite && val > bestVal) || (!isWhite && val < bestVal)) {
         bestVal = val;
         bestMove = m;
       }

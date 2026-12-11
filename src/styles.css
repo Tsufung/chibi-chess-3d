@@ -130,8 +130,8 @@ body {
 
 .mode-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
   margin-bottom: 14px;
 }
 
@@ -139,14 +139,201 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 13px 10px;
+  gap: 3px;
+  padding: 11px 6px;
   border-radius: 13px;
   background: rgba(30, 41, 59, 0.65);
   border: 1.5px solid rgba(148, 163, 184, 0.24);
   color: #e2e8f0;
   cursor: pointer;
   transition: all 0.18s ease;
+  text-align: center;
+}
+
+.ranked-banner {
+  background: linear-gradient(135deg, rgba(245, 197, 66, 0.14), rgba(56, 189, 248, 0.1));
+  border: 1px solid var(--gold-dim);
+  border-radius: 13px;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+}
+
+.ranked-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+.rank-score-pill {
+  font-size: 12px;
+  font-weight: 800;
+  color: #e0f2fe;
+  background: rgba(14, 165, 233, 0.22);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.ranked-next {
+  font-size: 12px;
+  color: #cbd5e1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.boss-tag {
+  color: #fda4af;
+  font-weight: 800;
+}
+
+.action-btn.ad-perk {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  border-color: #fde047;
+  color: #111827;
+  font-weight: 800;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.4);
+}
+
+.action-btn.ad-perk:hover {
+  filter: brightness(1.08);
+  color: #111827;
+}
+
+.hud-rank-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 197, 66, 0.18);
+  border: 1px solid var(--gold-dim);
+  color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+.score-breakdown {
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sb-row {
+  display: flex;
+  justify-content: space-between;
+  color: #cbd5e1;
+}
+
+.sb-row.total {
+  border-top: 1px solid rgba(245, 197, 66, 0.3);
+  padding-top: 6px;
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--gold-bright);
+}
+
+.rank-up-banner {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.25), rgba(236, 72, 153, 0.22));
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fef08a;
+  margin-bottom: 12px;
+}
+
+.hud-btn.ad-btn {
+  background: linear-gradient(135deg, #fbbf24 0%, #ea580c 100%);
+  color: #111827;
+  box-shadow: 0 6px 18px rgba(234, 88, 12, 0.4);
+}
+
+/* Simulated Rewarded Ad Overlay (Local / GitHub Pages Mock) */
+.ad-sim-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 6, 23, 0.86);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.ad-sim-card {
+  width: min(360px, calc(100vw - 32px));
+  background: #0f172a;
+  border: 2px solid #f59e0b;
+  border-radius: 16px;
+  padding: 22px;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+}
+
+.ad-sim-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde047;
+  margin-bottom: 10px;
+}
+
+.ad-sim-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.ad-sim-sub {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 14px;
+}
+
+.ad-sim-bar {
+  width: 100%;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.ad-sim-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+
+.ad-sim-timer {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde047;
 }
 
 .mode-card:hover {
