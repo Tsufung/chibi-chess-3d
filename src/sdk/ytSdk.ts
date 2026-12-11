@@ -1,11 +1,13 @@
 import { EmpireKey } from '../data/empires';
+import type { ChessSkinId } from '../data/skins';
 
 export type ChessRewardPlacement =
   | 'extra_undo'
   | 'ai_hint'
   | 'revive_rewind'
   | 'double_rank_score'
-  | 'protect_streak';
+  | 'protect_streak'
+  | 'unlock_skin';
 
 export interface ChessSaveData {
   rankScore: number;
@@ -15,6 +17,10 @@ export interface ChessSaveData {
   bestStreak: number;
   totalWins: number;
   playerEmpire: EmpireKey;
+  coins: number;
+  activeSkin: ChessSkinId;
+  unlockedSkins: ChessSkinId[];
+  skinAdProgress: Partial<Record<EmpireKey, number>>;
 }
 
 export const DEFAULT_CHESS_SAVE: ChessSaveData = {
@@ -25,6 +31,10 @@ export const DEFAULT_CHESS_SAVE: ChessSaveData = {
   bestStreak: 0,
   totalWins: 0,
   playerEmpire: 'japan',
+  coins: 0,
+  activeSkin: 'classic',
+  unlockedSkins: ['classic'],
+  skinAdProgress: {},
 };
 
 interface YTGameGlobal {
@@ -56,7 +66,7 @@ declare global {
   }
 }
 
-const LOCAL_SAVE_KEY = 'chibi_chess_3d_ytp_v1';
+const LOCAL_SAVE_KEY = 'chibi_chess_3d_ytp_v2';
 const INTERSTITIAL_GRACE_MS = 120_000;
 const INTERSTITIAL_COOLDOWN_MS = 75_000;
 

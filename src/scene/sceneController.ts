@@ -4,7 +4,7 @@ import { EmpireKey, PieceColor, PieceType } from '../data/empires';
 import { BoardPiece, ChessMove, SquareCoord } from '../engine/chessEngine';
 import { SoundEngine } from '../audio/soundEngine';
 import { BoardVisuals, BOARD_SQ, boardToWorld, buildChessBoard } from './boardBuilder';
-import { buildChibiPiece, PieceUserData } from './chibiBuilder';
+import { buildChibiPiece, buildPieceForSkin, ChessSkinId, PieceUserData } from './chibiBuilder';
 
 export type CameraPreset = 'white' | 'black' | 'top';
 
@@ -159,7 +159,7 @@ export class ChessSceneController {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1220);
-    this.scene.fog = new THREE.FogExp2(0x0b1220, 0.02);
+    this.scene.fog = new THREE.FogExp2(0x0b1220, 0.011);
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
@@ -180,7 +180,7 @@ export class ChessSceneController {
     this.controls.dampingFactor = 0.075;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.07;
     this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 23;
+    this.controls.maxDistance = 48;
     this.controls.target.copy(CAMERA_PRESETS.white.target);
     this.controls.addEventListener('start', () => {
       this.camLerp = null;
@@ -265,7 +265,44 @@ export class ChessSceneController {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    // Re-fit the whole board into the new screen shape (portrait phone / YouTube Playables 9:16)
+    if (!this.isMenuOrbit && !this.isPreviewMode) {
+      const fit = this.getFittedPreset(this.previewRestoreCam);
+      this.camLerp = null;
+      this.camera.position.copy(fit.pos);
+      this.controls.target.copy(fit.target);
+      this.controls.update();
+    }
   };
+
+  /**
+   * Computes a camera position that guarantees the FULL board fits inside the viewport
+   * for any aspect ratio (9:16 phone portrait, 1:1, 16:9 desktop).
+   */
+  private getFittedPreset(preset: CameraPreset): { pos: THREE.Vector3; target: THREE.Vector3 } {
+    const cfg = CAMERA_PRESETS[preset];
+    const target = cfg.target.clone();
+    const offset = cfg.pos.clone().sub(cfg.target);
+    const aspect = this.camera.aspect || 1;
+
+    // In portrait, tilt camera more top-down so the board fills the tall screen nicely
+    if (aspect < 1 && preset !== 'top') {
+      const len = offset.length();
+      offset.z *= 0.42;
+      offset.setLength(len);
+    }
+
+    const halfBoard = BOARD_SQ * 4 + 0.62;
+    const vHalf = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+    const needH = halfBoard / Math.tan(hHalf) + halfBoard * 0.38;
+    const needV = halfBoard / Math.tan(vHalf) + 0.8;
+    const need = Math.max(needH, needV) * 1.03;
+    const len = offset.length();
+    if (need > len) offset.multiplyScalar(need / len);
+
+    return { pos: target.clone().add(offset), target };
+  }
 
   private updatePointerNDC(e: PointerEvent): void {
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -391,8 +428,8 @@ export class ChessSceneController {
 
   public syncBoard(
     board: (BoardPiece | null)[][],
-    whiteEmpire: EmpireKey,
-    blackEmpire: EmpireKey
+    whiteSkin: ChessSkinId,
+    blackSkin: ChessSkinId
   ): void {
     while (this.pieceLayer.children.length > 0) {
       this.pieceLayer.remove(this.pieceLayer.children[0]);
@@ -409,8 +446,8 @@ export class ChessSceneController {
       for (let c = 0; c < 8; c++) {
         const cell = board[r][c];
         if (!cell) continue;
-        const empireKey = cell.color === 'w' ? whiteEmpire : blackEmpire;
-        const mesh = buildChibiPiece(cell.type, cell.color, empireKey);
+        const skin = cell.color === 'w' ? whiteSkin : blackSkin;
+        const mesh = buildPieceForSkin(cell.type, cell.color, skin);
         const pos = boardToWorld(r, c);
         mesh.position.set(pos.x, 0, pos.z);
         mesh.rotation.y = cell.color === 'w' ? Math.PI : 0;
@@ -532,7 +569,7 @@ export class ChessSceneController {
   }
 
   public setCameraView(preset: CameraPreset, instant = false): void {
-    const cfg = CAMERA_PRESETS[preset];
+    const cfg = this.getFittedPreset(preset);
     this.previewRestoreCam = preset;
     if (instant) {
       this.camLerp = null;
@@ -795,6 +832,23 @@ export class ChessSceneController {
 
     // Defender turns sharply and raises guard!
     this.braceDefenderGuard(defender, startPos);
+
+    // CLASSIC STAUNTON PIECES: clean leap + heavy slam (no weapons / cannons)
+    if (attUD.isClassic) {
+      this.sound.playChargeUp();
+      await this.addAnim(0.26, (t) => {
+        attacker.position.y = Math.sin(t * Math.PI) * 1.0;
+      });
+      this.sound.playHeavySlam();
+      this.triggerHitJuice(0.24, 0.3, 0.06);
+      const hitPos = defenderPos.clone().add(new THREE.Vector3(0, 0.5, 0));
+      this.spawnShockwave(defenderPos, 0xfacc15, 2.6);
+      this.spawnImpactFlash(hitPos, 0xfef08a, 1.9);
+      this.spawnSparks(hitPos, 0xfbbf24, 26, 1.1);
+      await this.launchDefenderKnockout(defender, dir, 0xfacc15);
+      attacker.position.y = 0;
+      return;
+    }
 
     // 1) ROOK (XE / PHÁO ĐÀI): TWIN CANNON BARRAGE + EXPLOSIVE BLAST!
     if (type === 'r') {
@@ -1062,8 +1116,8 @@ export class ChessSceneController {
     movingPiece: BoardPiece,
     captured: BoardPiece | null,
     promoChoice: PieceType,
-    whiteEmpire: EmpireKey,
-    blackEmpire: EmpireKey
+    whiteSkin: ChessSkinId,
+    blackSkin: ChessSkinId
   ): Promise<void> {
     const fromKey = keyOf(move.from.r, move.from.c);
     const toKey = keyOf(move.to.r, move.to.c);
@@ -1101,7 +1155,8 @@ export class ChessSceneController {
       }
 
       // Ranged pieces (Rook cannon & Bishop arcane beam) stop further back to fire!
-      const isRanged = movingPiece.type === 'r' || movingPiece.type === 'b';
+      const attackerIsClassic = Boolean((attacker.userData as PieceUserData).isClassic);
+      const isRanged = !attackerIsClassic && (movingPiece.type === 'r' || movingPiece.type === 'b');
       const vec = toPos.clone().sub(fromPos);
       const dist = vec.length();
       const strikeOffset = isRanged ? Math.min(2.1, Math.max(1.15, dist * 0.55)) : Math.min(0.95, dist * 0.48);
@@ -1170,8 +1225,8 @@ export class ChessSceneController {
     let finalMesh = attacker;
     if (move.isPromo) {
       this.pieceLayer.remove(attacker);
-      const empireKey = movingPiece.color === 'w' ? whiteEmpire : blackEmpire;
-      finalMesh = buildChibiPiece(promoChoice, movingPiece.color, empireKey);
+      const empireSkin = movingPiece.color === 'w' ? whiteSkin : blackSkin;
+      finalMesh = buildPieceForSkin(promoChoice, movingPiece.color, empireSkin);
       finalMesh.position.set(toPos.x, 0, toPos.z);
       this.captureRestPose(finalMesh);
       this.pieceLayer.add(finalMesh);
@@ -1458,7 +1513,12 @@ export class ChessSceneController {
 
       if (this.isMenuOrbit && !this.isPreviewMode) {
         const ang = this.elapsedTotal * 0.22;
-        this.camera.position.set(Math.sin(ang) * 11.8, 7.6, Math.cos(ang) * 11.8);
+        const orbitScale = Math.max(1, this.getFittedPreset('white').pos.length() / 16.2);
+        this.camera.position.set(
+          Math.sin(ang) * 11.8 * orbitScale,
+          7.6 * orbitScale,
+          Math.cos(ang) * 11.8 * orbitScale
+        );
         this.controls.target.set(0, 0.3, 0);
       } else if (this.camLerp) {
         this.camLerp.elapsed += dt;

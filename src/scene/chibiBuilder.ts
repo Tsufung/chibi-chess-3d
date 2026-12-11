@@ -29,7 +29,10 @@ export interface PieceUserData {
   joints: ChibiJoints;
   phaseOffset: number;
   selected?: boolean;
+  isClassic?: boolean;
 }
+
+export type ChessSkinId = 'classic' | EmpireKey;
 
 const faceCache = new Map<string, THREE.CanvasTexture>();
 const badgeCache = new Map<string, THREE.CanvasTexture>();
@@ -1017,4 +1020,167 @@ export function buildChibiPiece(type: PieceType, color: PieceColor, empireKey: E
   } satisfies PieceUserData;
 
   return root;
+}
+
+/**
+ * Default skin: classic turned-wood Staunton style 3D chess pieces.
+ */
+export function buildClassicChessPiece(type: PieceType, color: PieceColor): THREE.Group {
+  const root = new THREE.Group();
+  const isWhite = color === 'w';
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: isWhite ? 0xf6ead4 : 0x1e2433,
+    roughness: 0.3,
+    metalness: isWhite ? 0.08 : 0.35,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe2b740, roughness: 0.2, metalness: 0.9 });
+
+  const pedHeight = 0.12;
+  const pedRadius = 0.46;
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(pedRadius * 0.92, pedRadius, pedHeight, 32), bodyMat);
+  ped.position.y = pedHeight / 2;
+  ped.castShadow = true;
+  ped.receiveShadow = true;
+  root.add(ped);
+
+  const baseRing = new THREE.Mesh(
+    new THREE.TorusGeometry(pedRadius * 0.94, 0.028, 12, 36),
+    new THREE.MeshStandardMaterial({
+      color: isWhite ? 0xf59e0b : 0xef4444,
+      emissive: isWhite ? 0x7c4a03 : 0x7f1d1d,
+      emissiveIntensity: 0.3,
+      roughness: 0.2,
+      metalness: 0.85,
+    })
+  );
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.y = pedHeight;
+  root.add(baseRing);
+
+  const badgeMat = new THREE.MeshBasicMaterial({
+    map: getRoleBadgeTexture(type, color),
+    transparent: true,
+    side: THREE.DoubleSide,
+  });
+  for (const dir of [1, -1]) {
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), badgeMat);
+    badge.position.set(0, pedHeight + 0.06, dir * (pedRadius * 0.96));
+    badge.rotation.x = dir * -0.42;
+    if (dir < 0) badge.rotation.y = Math.PI;
+    root.add(badge);
+  }
+
+  const warriorRoot = new THREE.Group();
+  warriorRoot.position.y = pedHeight;
+  root.add(warriorRoot);
+
+  const lathe = (pts: Array<[number, number]>): THREE.Mesh => {
+    const m = new THREE.Mesh(
+      new THREE.LatheGeometry(
+        pts.map(([x, y]) => new THREE.Vector2(x, y)),
+        28
+      ),
+      bodyMat
+    );
+    m.castShadow = true;
+    warriorRoot.add(m);
+    return m;
+  };
+  const ball = (r: number, y: number, mat: THREE.Material = bodyMat, sy = 1): THREE.Mesh => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), mat);
+    m.position.y = y;
+    m.scale.y = sy;
+    m.castShadow = true;
+    warriorRoot.add(m);
+    return m;
+  };
+  const ring = (R: number, tube: number, y: number): THREE.Mesh => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(R, tube, 10, 28), goldMat);
+    m.rotation.x = Math.PI / 2;
+    m.position.y = y;
+    warriorRoot.add(m);
+    return m;
+  };
+
+  if (type === 'p') {
+    lathe([[0.001, 0], [0.3, 0], [0.3, 0.05], [0.2, 0.1], [0.12, 0.32], [0.2, 0.38], [0.12, 0.42]]);
+    ball(0.16, 0.56);
+  } else if (type === 'r') {
+    lathe([[0.001, 0], [0.34, 0], [0.34, 0.06], [0.24, 0.12], [0.2, 0.62], [0.3, 0.7], [0.3, 0.86], [0.001, 0.86]]);
+    ring(0.25, 0.025, 0.68);
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.12), bodyMat);
+      merlon.position.set(Math.cos(ang) * 0.24, 0.93, Math.sin(ang) * 0.24);
+      merlon.castShadow = true;
+      warriorRoot.add(merlon);
+    }
+  } else if (type === 'n') {
+    lathe([[0.001, 0], [0.34, 0], [0.34, 0.06], [0.24, 0.12], [0.2, 0.3], [0.001, 0.3]]);
+    const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.42, 8, 14), bodyMat);
+    neck.position.set(0, 0.56, 0.03);
+    neck.rotation.x = -0.35;
+    neck.castShadow = true;
+    warriorRoot.add(neck);
+    const snout = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.2, 8, 12), bodyMat);
+    snout.position.set(0, 0.8, 0.24);
+    snout.rotation.x = Math.PI / 2.2;
+    snout.castShadow = true;
+    warriorRoot.add(snout);
+    for (const ex of [-0.06, 0.06]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 8), bodyMat);
+      ear.position.set(ex, 0.98, 0.0);
+      warriorRoot.add(ear);
+    }
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.38, 0.1), goldMat);
+    mane.position.set(0, 0.68, -0.1);
+    mane.rotation.x = -0.35;
+    warriorRoot.add(mane);
+  } else if (type === 'b') {
+    lathe([[0.001, 0], [0.32, 0], [0.32, 0.06], [0.22, 0.12], [0.13, 0.5], [0.2, 0.56], [0.13, 0.62]]);
+    ring(0.17, 0.022, 0.6);
+    ball(0.17, 0.8, bodyMat, 1.5);
+    ball(0.06, 1.08, goldMat);
+  } else if (type === 'q') {
+    lathe([[0.001, 0], [0.34, 0], [0.34, 0.06], [0.24, 0.12], [0.14, 0.6], [0.24, 0.68], [0.2, 0.78], [0.001, 0.78]]);
+    ball(0.17, 0.88);
+    ring(0.2, 0.026, 0.94);
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), goldMat);
+      pearl.position.set(Math.cos(ang) * 0.2, 1.0, Math.sin(ang) * 0.2);
+      warriorRoot.add(pearl);
+    }
+    ball(0.075, 1.1, goldMat);
+  } else {
+    lathe([[0.001, 0], [0.36, 0], [0.36, 0.06], [0.26, 0.12], [0.15, 0.7], [0.26, 0.78], [0.22, 0.9], [0.001, 0.9]]);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.16, 20), goldMat);
+    crown.position.y = 0.98;
+    crown.castShadow = true;
+    warriorRoot.add(crown);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), goldMat);
+    crossV.position.y = 1.22;
+    warriorRoot.add(crossV);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.07), goldMat);
+    crossH.position.y = 1.27;
+    warriorRoot.add(crossH);
+  }
+
+  root.userData = {
+    r: 0,
+    c: 0,
+    type,
+    color,
+    empireKey: 'japan',
+    phaseOffset: Math.random() * Math.PI * 2,
+    isClassic: true,
+    joints: { warriorRoot, baseRing },
+  } satisfies PieceUserData;
+
+  return root;
+}
+
+export function buildPieceForSkin(type: PieceType, color: PieceColor, skin: ChessSkinId): THREE.Group {
+  return skin === 'classic' ? buildClassicChessPiece(type, color) : buildChibiPiece(type, color, skin);
 }
