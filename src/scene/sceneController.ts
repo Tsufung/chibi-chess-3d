@@ -75,9 +75,9 @@ interface CameraLerpState {
 }
 
 const CAMERA_PRESETS: Record<CameraPreset, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
-  white: { pos: new THREE.Vector3(0, 10.6, 11.4), target: new THREE.Vector3(0, 0, 0.3) },
-  black: { pos: new THREE.Vector3(0, 10.6, -11.4), target: new THREE.Vector3(0, 0, -0.3) },
-  top: { pos: new THREE.Vector3(0, 15.2, 0.01), target: new THREE.Vector3(0, 0, 0) },
+  white: { pos: new THREE.Vector3(0, 12.6, 10.2), target: new THREE.Vector3(0, 0, 0.22) },
+  black: { pos: new THREE.Vector3(0, 12.6, -10.2), target: new THREE.Vector3(0, 0, -0.22) },
+  top: { pos: new THREE.Vector3(0, 15.6, 0.01), target: new THREE.Vector3(0, 0, 0) },
 };
 
 function easeOutCubic(t: number): number {
@@ -138,6 +138,7 @@ export class ChessSceneController {
   private isPreviewMode = false;
   private isMenuOrbit = true;
   private interactionEnabled = false;
+  private cameraLocked = true;
   private previewRestoreCam: CameraPreset = 'white';
 
   private clock = new THREE.Clock();
@@ -323,7 +324,7 @@ export class ChessSceneController {
         return;
       }
     }
-    this.renderer.domElement.style.cursor = 'grab';
+    this.renderer.domElement.style.cursor = this.cameraLocked ? 'default' : 'grab';
     this.callbacks.onHoverPiece(null, e.clientX, e.clientY);
   };
 
@@ -500,13 +501,33 @@ export class ChessSceneController {
   public setMenuMode(inMenu: boolean): void {
     this.isMenuOrbit = inMenu;
     this.interactionEnabled = !inMenu;
-    this.controls.enabled = !inMenu;
+    this.applyControlsLockState();
     if (inMenu) {
       this.camLerp = null;
       this.setSelection(null, []);
       this.callbacks.onHoverPiece(null, 0, 0);
     } else {
       this.setCameraView('white');
+    }
+  }
+
+  public setCameraLocked(locked: boolean): void {
+    this.cameraLocked = locked;
+    this.applyControlsLockState();
+  }
+
+  public isCameraLocked(): boolean {
+    return this.cameraLocked;
+  }
+
+  private applyControlsLockState(): void {
+    const canOrbit = !this.isMenuOrbit && !this.cameraLocked;
+    this.controls.enabled = canOrbit;
+    this.controls.enableRotate = canOrbit;
+    this.controls.enablePan = false;
+    this.controls.enableZoom = canOrbit;
+    if (!this.isMenuOrbit) {
+      this.renderer.domElement.style.cursor = canOrbit ? 'grab' : 'default';
     }
   }
 
@@ -1064,17 +1085,20 @@ export class ChessSceneController {
     if (defender) {
       this.animatingPieces.add(defender);
 
-      // Save player's camera & smoothly swoop into a dramatic duel angle!
+      // Save player's camera & only swoop into duel angle when camera is UNLOCKED!
       const savedCamPos = this.camera.position.clone();
       const savedCamTarget = this.controls.target.clone();
-      const duelFocus = toPos.clone().add(new THREE.Vector3(0, 0.65, 0));
-      const sideSign = savedCamPos.z >= 0 ? 1 : -1;
-      const duelCamPos = new THREE.Vector3(
-        THREE.MathUtils.clamp(toPos.x + 2.8, -6.5, 6.5),
-        3.6,
-        THREE.MathUtils.clamp(toPos.z + sideSign * 4.4, -8.5, 8.5)
-      );
-      this.focusCamera(duelCamPos, duelFocus, 0.38);
+      const didSwoop = !this.cameraLocked;
+      if (didSwoop) {
+        const duelFocus = toPos.clone().add(new THREE.Vector3(0, 0.65, 0));
+        const sideSign = savedCamPos.z >= 0 ? 1 : -1;
+        const duelCamPos = new THREE.Vector3(
+          THREE.MathUtils.clamp(toPos.x + 2.8, -6.5, 6.5),
+          3.6,
+          THREE.MathUtils.clamp(toPos.z + sideSign * 4.4, -8.5, 8.5)
+        );
+        this.focusCamera(duelCamPos, duelFocus, 0.38);
+      }
 
       // Ranged pieces (Rook cannon & Bishop arcane beam) stop further back to fire!
       const isRanged = movingPiece.type === 'r' || movingPiece.type === 'b';
@@ -1103,8 +1127,10 @@ export class ChessSceneController {
       // Victor strides onto the conquered square!
       await this.animateWalkOrJump(attacker, attacker.position.clone(), toPos, movingPiece.type, 0.28);
 
-      // Smoothly return camera back to user's tactical board view!
-      this.focusCamera(savedCamPos, savedCamTarget, 0.52);
+      // Smoothly return camera back to user's tactical board view if we swooped!
+      if (didSwoop) {
+        this.focusCamera(savedCamPos, savedCamTarget, 0.52);
+      }
     } else {
       const dist = fromPos.distanceTo(toPos);
       const dur = movingPiece.type === 'n' ? 0.54 : Math.min(0.62, 0.26 + dist * 0.08);

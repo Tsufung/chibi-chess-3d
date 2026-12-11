@@ -95,6 +95,7 @@ class ChibiChessApp {
   private btnUndo!: HTMLButtonElement;
   private btnHint!: HTMLButtonElement;
   private btnCamCycle!: HTMLButtonElement;
+  private btnCamLock!: HTMLButtonElement;
   private btnAutoRotate!: HTMLButtonElement;
 
   constructor() {
@@ -267,6 +268,7 @@ class ChibiChessApp {
           <button id="btn-undo" class="action-btn">↩️ Đi Lại (2)</button>
           <button id="btn-hint" class="action-btn">💡 Gợi Ý (1)</button>
           <button id="btn-cam-cycle" class="action-btn">🎥 Góc Trắng</button>
+          <button id="btn-cam-lock" class="action-btn active-toggle" title="Khóa cố định góc nhìn để chạm bàn cờ không bị xoay">🔒 Cố Định Góc</button>
           <button id="btn-auto-rotate" class="action-btn hidden">🔄 Xoay Tự Động</button>
         </div>
       </section>
@@ -405,6 +407,7 @@ class ChibiChessApp {
     this.btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
     this.btnHint = document.getElementById('btn-hint') as HTMLButtonElement;
     this.btnCamCycle = document.getElementById('btn-cam-cycle') as HTMLButtonElement;
+    this.btnCamLock = document.getElementById('btn-cam-lock') as HTMLButtonElement;
     this.btnAutoRotate = document.getElementById('btn-auto-rotate') as HTMLButtonElement;
 
     this.bindUIEvents();
@@ -587,6 +590,14 @@ class ChibiChessApp {
       const item = CAMERA_CYCLE[this.camCycleIdx];
       this.btnCamCycle.textContent = item.label;
       this.sceneCtrl.setCameraView(item.preset);
+    });
+
+    this.btnCamLock.addEventListener('click', () => {
+      this.sound.playSelect();
+      const nextLocked = !this.sceneCtrl.isCameraLocked();
+      this.sceneCtrl.setCameraLocked(nextLocked);
+      this.btnCamLock.classList.toggle('active-toggle', nextLocked);
+      this.btnCamLock.textContent = nextLocked ? '🔒 Cố Định Góc' : '🔓 Xoay Tự Do';
     });
 
     this.btnAutoRotate.addEventListener('click', () => {

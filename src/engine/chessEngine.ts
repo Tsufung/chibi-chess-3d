@@ -348,6 +348,24 @@ export class ChessEngine {
     return true;
   }
 
+  private isPawnAttacking(
+    board: (BoardPiece | null)[][],
+    r: number,
+    c: number,
+    attackerColor: PieceColor
+  ): boolean {
+    const pawnRow = attackerColor === 'w' ? r + 1 : r - 1;
+    if (pawnRow < 0 || pawnRow >= 8) return false;
+    for (const dc of [-1, 1]) {
+      const pc = c + dc;
+      if (pc >= 0 && pc < 8) {
+        const p = board[pawnRow][pc];
+        if (p && p.color === attackerColor && p.type === 'p') return true;
+      }
+    }
+    return false;
+  }
+
   private evaluateBoard(board: (BoardPiece | null)[][]): number {
     let score = 0;
     for (let r = 0; r < 8; r++) {
@@ -356,16 +374,63 @@ export class ChessEngine {
         if (!p) continue;
         const pstRow = p.color === 'w' ? r : 7 - r;
         let bonus = 0;
-        if (p.type === 'p') bonus = PAWN_PST[pstRow][c];
-        else if (p.type === 'n') bonus = KNIGHT_PST[pstRow][c];
-        else if (p.type !== 'k') {
-          bonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+        if (p.type === 'p') {
+          bonus = PAWN_PST[pstRow][c];
+        } else if (p.type === 'n') {
+          bonus = KNIGHT_PST[pstRow][c];
+        } else if (p.type === 'b') {
+          bonus = (3.5 - Math.abs(3.5 - r)) * 5 + (3.5 - Math.abs(3.5 - c)) * 5;
+          if (pstRow === 7) bonus -= 12; // Encourage developing bishops off back rank
+        } else if (p.type === 'r') {
+          bonus = (3.5 - Math.abs(3.5 - c)) * 3 + (pstRow === 1 ? 22 : 0);
+        } else if (p.type === 'q') {
+          bonus = (3.5 - Math.abs(3.5 - r)) * 3 + (3.5 - Math.abs(3.5 - c)) * 3;
+        } else if (p.type === 'k') {
+          // Reward King safety on castled squares in opening/middlegame
+          if (pstRow === 7 && (c === 6 || c === 2)) bonus += 28;
+          else if (pstRow < 6) bonus -= 24;
         }
+
+        // Strongly discourage walking high-value pieces into enemy pawn attacks ("đánh láo")
+        if (p.type !== 'p' && p.type !== 'k') {
+          const enemy: PieceColor = p.color === 'w' ? 'b' : 'w';
+          if (this.isPawnAttacking(board, r, c, enemy)) {
+            bonus -= Math.round(PIECE_VALUES[p.type] * 0.42);
+          }
+        }
+
         const val = PIECE_VALUES[p.type] + bonus;
         score += p.color === 'w' ? val : -val;
       }
     }
     return score;
+  }
+
+  private scoreMoveOrder(m: ChessMove, board: (BoardPiece | null)[][]): number {
+    const attacker = board[m.from.r][m.from.c];
+    if (!attacker) return 0;
+    let s = 0;
+    if (m.isPromo) s += 800;
+    if (m.isCapture) {
+      const victim = m.isEnPassant
+        ? board[m.from.r][m.to.c]
+        : board[m.to.r][m.to.c];
+      const vVal = victim ? PIECE_VALUES[victim.type] : 100;
+      const aVal = PIECE_VALUES[attacker.type];
+      // MVV-LVA: reward low-value attacker capturing high-value victim, penalize Queen/Rook diving onto guarded pawns
+      s += vVal * 10 - aVal;
+      const enemy: PieceColor = attacker.color === 'w' ? 'b' : 'w';
+      if (aVal > vVal && this.isPawnAttacking(board, m.to.r, m.to.c, enemy)) {
+        s -= (aVal - vVal) * 12;
+      }
+    } else {
+      if (m.isCastle) s += 60;
+      const enemy: PieceColor = attacker.color === 'w' ? 'b' : 'w';
+      if (attacker.type !== 'p' && this.isPawnAttacking(board, m.to.r, m.to.c, enemy)) {
+        s -= PIECE_VALUES[attacker.type];
+      }
+    }
+    return s;
   }
 
   public countSurvivingBonus(color: PieceColor): number {
@@ -388,16 +453,11 @@ export class ChessEngine {
     const moves = this.getLegalMoves(aiColor);
     if (moves.length === 0) return null;
 
-    // Gentle blunder chance for early Bronze/Silver levels so beginners feel rewarded
-    if (blunderChance > 0 && Math.random() < blunderChance) {
-      return moves[Math.floor(Math.random() * moves.length)];
-    }
-
-    moves.sort((a, b) => (b.isCapture ? 1 : 0) - (a.isCapture ? 1 : 0));
+    moves.sort((a, b) => this.scoreMoveOrder(b, this.board) - this.scoreMoveOrder(a, this.board));
 
     const isWhite = aiColor === 'w';
-    let bestMove = moves[0];
-    let bestVal = isWhite ? -Infinity : Infinity;
+    const searchDepth = Math.max(1, depth);
+    const scored: { move: ChessMove; val: number }[] = [];
 
     for (const m of moves) {
       const savedBoard = this.board;
@@ -408,31 +468,104 @@ export class ChessEngine {
       this.enPassant = m.isDoublePawn ? { r: (m.from.r + m.to.r) / 2, c: m.from.c } : null;
       this.turn = isWhite ? 'b' : 'w';
 
-      const val =
-        this.minimax(depth - 1, -Infinity, Infinity, !isWhite) + (Math.random() - 0.5) * 4;
+      const val = this.minimax(searchDepth - 1, -Infinity, Infinity, !isWhite);
 
       this.board = savedBoard;
       this.enPassant = savedEp;
       this.turn = savedTurn;
 
-      if ((isWhite && val > bestVal) || (!isWhite && val < bestVal)) {
-        bestVal = val;
-        bestMove = m;
-      }
+      scored.push({ move: m, val });
     }
-    return bestMove;
+
+    scored.sort((a, b) => (isWhite ? b.val - a.val : a.val - b.val));
+    const bestVal = scored[0].val;
+
+    // Human-like difficulty scaling: lower ranks may pick slightly suboptimal positional moves
+    // (within ~85cp), NEVER suicidal "gặp là ăn" blunders that throw away pieces!
+    const tolerance = blunderChance > 0.2 ? 95 : blunderChance > 0.05 ? 48 : 12;
+    const safeCandidates = scored.filter((item) =>
+      isWhite ? bestVal - item.val <= tolerance : item.val - bestVal <= tolerance
+    );
+
+    const pickPool = safeCandidates.slice(0, blunderChance > 0.1 ? 4 : 2);
+    return pickPool[Math.floor(Math.random() * pickPool.length)].move;
+  }
+
+  /**
+   * Quiescence Search prevents Horizon-Effect greed ("cứ gặp là ăn"):
+   * Evaluates capture chains at leaf nodes so AI sees immediately if a captured pawn is defended!
+   */
+  private quiesce(
+    alpha: number,
+    beta: number,
+    isMaximizing: boolean,
+    qDepth = 3
+  ): number {
+    const standPat = this.evaluateBoard(this.board);
+    if (qDepth <= 0) return standPat;
+
+    const color: PieceColor = isMaximizing ? 'w' : 'b';
+    if (isMaximizing) {
+      if (standPat >= beta) return beta;
+      if (standPat > alpha) alpha = standPat;
+    } else {
+      if (standPat <= alpha) return alpha;
+      if (standPat < beta) beta = standPat;
+    }
+
+    const captures = this.getLegalMoves(color).filter((m) => m.isCapture || m.isPromo);
+    if (captures.length === 0) return standPat;
+    captures.sort((a, b) => this.scoreMoveOrder(b, this.board) - this.scoreMoveOrder(a, this.board));
+
+    if (isMaximizing) {
+      for (const m of captures) {
+        const b0 = this.board;
+        const ep0 = this.enPassant;
+        const t0 = this.turn;
+        this.board = this.applyMoveToBoard(this.board, m, 'q');
+        this.enPassant = null;
+        this.turn = 'b';
+        const score = this.quiesce(alpha, beta, false, qDepth - 1);
+        this.board = b0;
+        this.enPassant = ep0;
+        this.turn = t0;
+
+        if (score >= beta) return beta;
+        if (score > alpha) alpha = score;
+      }
+      return alpha;
+    } else {
+      for (const m of captures) {
+        const b0 = this.board;
+        const ep0 = this.enPassant;
+        const t0 = this.turn;
+        this.board = this.applyMoveToBoard(this.board, m, 'q');
+        this.enPassant = null;
+        this.turn = 'w';
+        const score = this.quiesce(alpha, beta, true, qDepth - 1);
+        this.board = b0;
+        this.enPassant = ep0;
+        this.turn = t0;
+
+        if (score <= alpha) return alpha;
+        if (score < beta) beta = score;
+      }
+      return beta;
+    }
   }
 
   private minimax(depth: number, alpha: number, beta: number, isMaximizing: boolean): number {
     const color: PieceColor = isMaximizing ? 'w' : 'b';
     const moves = this.getLegalMoves(color);
-    if (depth === 0 || moves.length === 0) {
-      if (moves.length === 0) {
-        if (this.isInCheck(color)) return isMaximizing ? -99999 - depth : 99999 + depth;
-        return 0;
-      }
-      return this.evaluateBoard(this.board);
+    if (moves.length === 0) {
+      if (this.isInCheck(color)) return isMaximizing ? -99999 - depth : 99999 + depth;
+      return 0;
     }
+    if (depth === 0) {
+      return this.quiesce(alpha, beta, isMaximizing, 3);
+    }
+
+    moves.sort((a, b) => this.scoreMoveOrder(b, this.board) - this.scoreMoveOrder(a, this.board));
 
     if (isMaximizing) {
       let maxEval = -Infinity;
